@@ -22,6 +22,7 @@ import dev.otherworld.shoppinglist.domain.ocr.decodeReading
 import dev.otherworld.shoppinglist.domain.ocr.findTextBoxes
 import dev.otherworld.shoppinglist.domain.ocr.groupIntoLines
 import dev.otherworld.shoppinglist.domain.ocr.lineText
+import dev.otherworld.shoppinglist.domain.ocr.withoutRing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -98,7 +99,7 @@ private class Models(context: Context, known: KnownItems.Names) : AutoCloseable 
     init {
         fun asset(name: String) = context.assets.open("ocr/$name").use { it.readBytes() }
         // The model's last character is a space, which its own list leaves out.
-        characters = asset("characters.txt").decodeToString().removeSuffix("\n").split('\n') + " "
+        characters = asset("characters.txt").decodeToString().removeSuffix("\n").split('\n').map(::withoutRing) + " "
         matcher = ItemMatcher(known.own, known.common, characters, known.smartInput)
         OrtSession.SessionOptions().use { options ->
             finder = env.createSession(asset("det.ort"), options)
@@ -188,7 +189,8 @@ private class Models(context: Context, known: KnownItems.Names) : AutoCloseable 
     private fun toMultiple(size: Int): Int = max(1, (size / 32f).roundToInt()) * 32
 
     private companion object {
-        const val FIND_EDGE = 960
+        /** Any smaller and lines written close together are taken for one. */
+        const val FIND_EDGE = 1280
         val FIND_MEAN = floatArrayOf(0.485f, 0.456f, 0.406f)
         val FIND_SPREAD = floatArrayOf(0.229f, 0.224f, 0.225f)
         const val READ_HEIGHT = 48

@@ -144,7 +144,7 @@ private const val MIN_CONFIDENCE = 0.5f
 
 /**
  * Puts [readings] in reading order, a line of the list at a time, each left to right. Pieces side by side ("2x",
- * a gap, "Milk") are one line, unless the gap is wide enough to be another column. The photo's
+ * a gap, "Milk") are one line, unless the gap is wide. Columns are read one after the other. The photo's
  * tilt is taken out first, so a list shot at an angle still reads top to bottom.
  */
 fun groupIntoLines(readings: List<Reading>): List<List<Reading>> {
@@ -153,17 +153,57 @@ fun groupIntoLines(readings: List<Reading>): List<List<Reading>> {
     val tilt = kept.map { it.box.angle }.sorted()[kept.size / 2]
     val c = cos(tilt)
     val s = sin(tilt)
+    return splitColumns(kept.map { Piece(it, c, s) }).flatMap(::linesOfColumn)
+}
 
-    class Piece(val reading: Reading) {
-        val along = reading.box.cx * c + reading.box.cy * s
-        val down = -reading.box.cx * s + reading.box.cy * c
-        val height = reading.box.height
-        val left = along - reading.box.width / 2
-        val right = along + reading.box.width / 2
-    }
+/** A [reading] placed on the page once its tilt is taken out. */
+private class Piece(val reading: Reading, c: Float, s: Float) {
+    val along = reading.box.cx * c + reading.box.cy * s
+    val down = -reading.box.cx * s + reading.box.cy * c
+    val height = reading.box.height
+    val left = along - reading.box.width / 2
+    val right = along + reading.box.width / 2
 
+    /** Where the ink itself starts and stops: a box is grown past it by about this much. */
+    val inkLeft = left + min(height * 0.3f, reading.box.width / 3)
+    val inkRight = right - min(height * 0.3f, reading.box.width / 3)
+    val isName = reading.text.count(Char::isLetter) >= 3
+}
+
+/**
+ * The columns of a list written in more than one, left to right. There's a column where a line
+ * can be drawn down the page with hardly anything written across it. Each side needs a few names
+ * and a fair share of the page, or it's only amounts, or shops noted in the margin, that belong
+ * with what's beside them.
+ */
+private fun splitColumns(pieces: List<Piece>): List<List<Piece>> {
+    val start = pieces.minOf { it.inkLeft }
+    val width = pieces.maxOf { it.inkRight } - start
+    fun isColumn(side: List<Piece>) = side.count { it.isName } >= MIN_COLUMN_NAMES && side.count { it.isName } * 2 > side.size
+
+    val cut = pieces.map { it.inkLeft }
+        .filter { it - start in width * MIN_COLUMN_WIDTH..width * (1 - MIN_COLUMN_WIDTH) }
+        .mapNotNull { x ->
+            val left = pieces.filter { it.inkRight <= x }
+            val right = pieces.filter { it.inkLeft >= x }
+            val across = pieces.size - left.size - right.size
+            // Beside each other, not a second list further down.
+            val beside = left.isNotEmpty() && right.isNotEmpty() &&
+                left.minOf { it.down } < right.maxOf { it.down } && right.minOf { it.down } < left.maxOf { it.down }
+            if (beside && across <= pieces.size / 10 && isColumn(left) && isColumn(right)) Triple(x, across, min(left.size, right.size)) else null
+        }
+        .minWithOrNull(compareBy({ it.second }, { -it.third }))
+        ?.first ?: return listOf(pieces)
+    val (left, right) = pieces.partition { it.along < cut }
+    return splitColumns(left) + splitColumns(right)
+}
+
+private const val MIN_COLUMN_NAMES = 3
+private const val MIN_COLUMN_WIDTH = 0.25f
+
+private fun linesOfColumn(pieces: List<Piece>): List<List<Reading>> {
     val lines = mutableListOf<MutableList<Piece>>()
-    for (piece in kept.map(::Piece).sortedBy { it.left }) {
+    for (piece in pieces.sortedBy { it.left }) {
         val line = lines
             .filter { line ->
                 val last = line.last()
@@ -191,6 +231,10 @@ private val SPACES = Regex("\\s+")
 
 /** The [text] read off a piece of writing, how sure the model is of it, and the step each character was read at. */
 class Decoded(val text: String, val confidence: Float, val charSteps: IntArray)
+
+/** The model knows "④" as one character, but it's an amount with a ring drawn round it. */
+fun withoutRing(character: String): String =
+    character.singleOrNull()?.takeIf { it in '①'..'⑳' }?.let { "${it - '①' + 1} " } ?: character
 
 /**
  * Turns the reading model's output into text: for each of [steps] slices across the line, the

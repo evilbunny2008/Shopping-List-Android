@@ -77,6 +77,35 @@ class TextBoxesTest {
         assertEquals(setOf("Milk", "Bread"), lines.toSet())
     }
 
+    private fun column(cx: Float, width: Float, vararg names: String) =
+        names.mapIndexed { i, name -> reading(name, cx, 50f + i * 40f, width = width) }
+
+    @Test
+    fun `columns close together are read one after the other`() {
+        val left = column(100f, 200f, "Cottage pie", "Fish and chips", "Tomatoes", "Mangoes")
+        val right = column(290f, 190f, "Chicken necks", "4 milk", "Bega cheese")
+        assertEquals((left + right).map { it.text }, linesOf(right + left))
+        // Even with a heading over both.
+        val heading = reading("Saturday", 200f, 10f, width = 300f)
+        val rest = column(100f, 200f, "Eggs", "Rice", "Pasta", "Flour", "Salt", "Bread", "Sugar") + right
+        assertEquals(setOf("Saturday") + rest.map { it.text }, linesOf(rest + heading).toSet())
+    }
+
+    @Test
+    fun `amounts and shops down one side stay with their items`() {
+        val items = column(200f, 200f, "Milk", "Eggs", "Bread", "Butter")
+        assertEquals(listOf("2 Milk", "12 Eggs", "1 Bread", "3 Butter"), linesOf(items + column(80f, 40f, "2", "12", "1", "3")))
+        assertEquals(listOf("Milk 2", "Eggs 12", "Bread 1", "Butter 3"), linesOf(items + column(320f, 40f, "2", "12", "1", "3")))
+        assertEquals(listOf("Aldi Milk", "Aldi Eggs", "Aldi Bread", "Aldi Butter"), linesOf(items + column(75f, 50f, "Aldi", "Aldi", "Aldi", "Aldi")))
+    }
+
+    @Test
+    fun `a ringed amount is an amount`() {
+        assertEquals("4 ", withoutRing("④"))
+        assertEquals("20 ", withoutRing("⑳"))
+        assertEquals("é", withoutRing("é"))
+    }
+
     @Test
     fun `a tilted list still reads in order`() {
         // Written left to right on a page turned so that it runs downhill: "far" is lower in the

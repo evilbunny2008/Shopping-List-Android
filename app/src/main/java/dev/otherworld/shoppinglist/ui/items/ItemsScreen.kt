@@ -128,6 +128,7 @@ import java.util.Locale
 fun ItemsScreen(
     onBack: () -> Unit,
     onManageAreas: () -> Unit,
+    onScan: () -> Unit = {},
     onEnterPassword: (String) -> Unit = {},
     onLeft: () -> Unit = {},
     viewModel: ItemsViewModel = hiltViewModel(),
@@ -309,6 +310,7 @@ fun ItemsScreen(
                     DropdownMenuItem(text = { Text(stringResource(R.string.menu_display)) }, onClick = { overflow = false; showDisplay = true })
                     if (state.canWrite) {
                         HorizontalDivider()
+                        DropdownMenuItem(text = { Text(stringResource(R.string.scan_title)) }, onClick = { overflow = false; onScan() })
                         // Areas live on the server: not for a guest list or one kept on the phone.
                         if (!state.isGuest && !state.isLocal) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.menu_manage_areas)) }, onClick = { overflow = false; onManageAreas() })

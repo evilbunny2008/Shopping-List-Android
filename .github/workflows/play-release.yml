@@ -36,13 +36,15 @@ env:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # ONNX Runtime is compiled from source for each phone type, which takes most of this.
+    timeout-minutes: 180
     # Actions are pinned to commit SHAs, as this job holds the upload key and Play
     # credentials and a moved tag could otherwise run new code with them.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          submodules: true
 
       - name: Check the tag matches versionName
         run: |
@@ -74,6 +76,12 @@ jobs:
 
       - name: Install fastlane
         run: gem install fastlane -v 2.240.1 --no-document
+
+      # Also before the secrets, as it downloads and runs other projects' build scripts.
+      - name: Build ONNX Runtime
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;4.1.2" "ndk;29.0.14206865"
+          ./gradlew :onnxruntime:assembleRelease
 
       - name: Restore the upload key and Play credentials
         env:

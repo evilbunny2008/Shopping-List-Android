@@ -305,6 +305,31 @@
     <string name="link_delete">Delete link</string>
     <string name="dialog_set_link_password_title">Set link password</string>
     <string name="field_password">Password</string>
+    <!-- Scanning a list from a photo -->
+    <string name="scan_title">Scan a list</string>
+    <string name="scan_intro">Take a photo of a written or printed list and the app turns it into items. The photo is read on this phone and isn\'t sent anywhere.</string>
+    <string name="scan_tip">Lay the list flat in good light and fill the photo with it. Handwriting works best when it\'s clear.</string>
+    <string name="scan_reading">Reading the list…</string>
+    <string name="scan_photo">Photo of the list</string>
+    <string name="scan_check">Check it against the photo and fix anything it got wrong, one item to a line.</string>
+    <string name="scan_items_label">Items</string>
+    <string name="scan_did_you_mean">Did you mean?</string>
+    <string name="scan_new_list">New list</string>
+    <string name="scan_existing_list">Existing list</string>
+    <string name="scan_choose_list">Choose a list</string>
+    <string name="scan_another">Use another photo</string>
+    <string name="scan_nothing_found">Couldn\'t find any writing in that photo. Try again closer up or in better light.</string>
+    <string name="scan_failed">Couldn\'t read that photo.</string>
+    <string name="scan_list_gone">That list is no longer there. Choose another.</string>
+    <plurals name="scan_add">
+        <item quantity="one">Add %d item</item>
+        <item quantity="other">Add %d items</item>
+    </plurals>
+    <plurals name="scan_added">
+        <item quantity="one">Added %1$d item to %2$s</item>
+        <item quantity="other">Added %1$d items to %2$s</item>
+    </plurals>
+
     <!-- Sync status (#44) -->
     <string name="sync_banner">Changes aren\'t reaching your server. Tap for details.</string>
     <string name="sync_dialog_title">Changes not synced</string>

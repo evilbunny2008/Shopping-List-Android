@@ -38,13 +38,7 @@ class PhotoProcessor @Inject constructor(
     private val cameraDir get() = File(context.cacheDir, CAMERA_DIR).apply { mkdirs() }
 
     suspend fun prepare(source: Uri): ByteArray = withContext(Dispatchers.IO) {
-        val bitmap = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) decodeModern(source) else decodeLegacy(source)
-        } catch (e: OutOfMemoryError) {
-            throw PhotoDecodeException(e)
-        } catch (e: Exception) {
-            throw PhotoDecodeException(e)
-        }
+        val bitmap = decode(source, PHOTO_MAX_EDGE)
         try {
             ByteArrayOutputStream().use { out ->
                 if (!bitmap.compress(Bitmap.CompressFormat.JPEG, PHOTO_JPEG_QUALITY, out)) throw PhotoDecodeException()
@@ -52,6 +46,17 @@ class PhotoProcessor @Inject constructor(
             }
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    /** The picture at [source], upright and shrunk so its longest edge fits [maxEdge]. */
+    suspend fun decode(source: Uri, maxEdge: Int): Bitmap = withContext(Dispatchers.IO) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) decodeModern(source, maxEdge) else decodeLegacy(source, maxEdge)
+        } catch (e: OutOfMemoryError) {
+            throw PhotoDecodeException(e)
+        } catch (e: Exception) {
+            throw PhotoDecodeException(e)
         }
     }
 
@@ -78,24 +83,24 @@ class PhotoProcessor @Inject constructor(
 
     // ImageDecoder reads HEIC too, and applies the EXIF rotation itself.
     @RequiresApi(Build.VERSION_CODES.P)
-    private fun decodeModern(source: Uri): Bitmap =
+    private fun decodeModern(source: Uri, maxEdge: Int): Bitmap =
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, source)) { decoder, info, _ ->
-            val (w, h) = shrunkSize(info.size.width, info.size.height)
+            val (w, h) = shrunkSize(info.size.width, info.size.height, maxEdge)
             decoder.setTargetSize(w, h)
             // A software bitmap, so it can be compressed.
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
 
-    private fun decodeLegacy(source: Uri): Bitmap {
+    private fun decodeLegacy(source: Uri, maxEdge: Int): Bitmap {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: throw PhotoDecodeException()
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw PhotoDecodeException()
-        val options = BitmapFactory.Options().apply { inSampleSize = decodeSampleSize(bounds.outWidth, bounds.outHeight) }
+        val options = BitmapFactory.Options().apply { inSampleSize = decodeSampleSize(bounds.outWidth, bounds.outHeight, maxEdge) }
         val sampled = resolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it, null, options) }
             ?: throw PhotoDecodeException()
         val rotation = resolver.openInputStream(source)?.use { exifRotation(ExifInterface(it)) } ?: 0
-        val (w, h) = shrunkSize(sampled.width, sampled.height)
+        val (w, h) = shrunkSize(sampled.width, sampled.height, maxEdge)
         val matrix = Matrix().apply {
             postScale(w.toFloat() / sampled.width, h.toFloat() / sampled.height)
             postRotate(rotation.toFloat())

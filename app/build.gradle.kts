@@ -123,6 +123,9 @@ dependencies {
     implementation(libs.okhttp.logging)
     implementation(libs.kotlinx.serialization.json)
 
+    // Reads photos of lists. Our own build, see onnxruntime/build.gradle.kts
+    implementation(project(":onnxruntime"))
+
     // Misc
     implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.datastore.preferences)

@@ -50,6 +50,27 @@ repo next to this one, or set `WEB_REPO`.
 
 A partly translated language is fine to ship, anything missing shows in English.
 
+The pull also copies the web app's item keywords (`resources/keywords`) to
+`app/src/main/assets/keywords`. They're what a scanned list is checked against for "Did you mean?",
+along with the names already on the user's lists. Change them in the web repo, not here.
+
+## ONNX Runtime
+
+The library that reads photos of lists is built from the `third_party/onnxruntime` submodule, with
+`--no_telemetry` and only the operators our models use (`onnxruntime/build-native.sh`). To update it:
+
+```
+git -C third_party/onnxruntime fetch --depth 1 origin tag vX.Y.Z
+git -C third_party/onnxruntime checkout vX.Y.Z
+./gradlew :app:connectedDebugAndroidTest   # ListReaderTest runs the real models
+```
+
+then commit the submodule. The build stops if Microsoft's telemetry address turns up in the library.
+`scripts/convert-ocr-models.sh` remakes the models.
+
+F-Droid's recipe in fdroiddata needs `submodules: true`, the NDK version from
+`onnxruntime/build.gradle.kts`, and CMake 3.28 or later, from the first release with this in it.
+
 ## Steps
 
 1. **Bump the version** in `app/build.gradle.kts`:

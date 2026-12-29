@@ -17,6 +17,7 @@ syncs through your own Nextcloud server: no third-party cloud, no accounts, no t
 - Items grouped into colour-coded shop areas (aisles)
 - Smart input — parses quantities, picks the area, merges duplicates
 - Paste a whole list (bullets, checkboxes, `2x`, `[ 10 ]`, ticked `[x]` lines all understood); copy it back out as text
+- Scan a written or printed list with the camera, check it, and add it to a new or existing list (read on the phone, never sent anywhere)
 - Move items between lists; load your language's keyword pack for auto-sorting
 - Works offline; syncs when you're back online
 - Drag to reorder; share with Nextcloud users, groups, or a public link
@@ -44,8 +45,15 @@ More at **<https://shoppinglist.otherworld.dev>**.
 ## Build
 
 ```sh
+git submodule update --init --depth 1
+sdkmanager "cmake;4.1.2" "ndk;29.0.14206865"
 ./gradlew assembleRelease
 ```
+
+The first build also compiles [ONNX Runtime](https://github.com/microsoft/onnxruntime), which reads
+photos of lists, from the `third_party/onnxruntime` submodule. That's slow, and needs Python 3 and an
+internet connection. It's built here because Microsoft's own builds send usage data to Microsoft. While
+working on the app, `-PonnxAbis=x86_64` (or `arm64-v8a`) builds it for one phone type only.
 
 Release signing is read from a `keystore.properties` file at the repo root (git-ignored); without it,
 the release build is produced unsigned (as F-Droid builds it).

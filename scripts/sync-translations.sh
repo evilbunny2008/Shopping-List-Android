@@ -3,7 +3,8 @@
 # Crowdin can only watch one repo, so the English strings.xml lives there as a copy.
 #
 #   scripts/sync-translations.sh push   copy the English text to the web repo
-#   scripts/sync-translations.sh pull   copy the translations back from it
+#   scripts/sync-translations.sh pull   copy the translations back from it, and the item
+#                                       keywords that scanned lists are checked against
 #
 # The web repo is expected next to this one; set WEB_REPO to use another path.
 set -euo pipefail
@@ -38,6 +39,8 @@ case "${1:-}" in
       count=$((count + 1))
     done
     echo "copied $count translation(s) into app/src/main/res"
+    cp "$web/shopping_list/resources/keywords/"*.json "$here/app/src/main/assets/keywords/"
+    echo "copied the item keywords into app/src/main/assets/keywords"
     ;;
   *)
     echo "usage: $0 push|pull" >&2

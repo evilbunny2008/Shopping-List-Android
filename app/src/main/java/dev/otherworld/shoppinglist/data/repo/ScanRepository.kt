@@ -6,6 +6,7 @@ import dev.otherworld.shoppinglist.data.photo.PhotoProcessor
 import dev.otherworld.shoppinglist.data.photo.PhotoTooLargeException
 import dev.otherworld.shoppinglist.data.remote.OcsService
 import dev.otherworld.shoppinglist.data.remote.dto.ScanDto
+import dev.otherworld.shoppinglist.domain.scan.Correction
 import dev.otherworld.shoppinglist.domain.scan.JoinOffer
 import dev.otherworld.shoppinglist.domain.scan.NameSuggester
 import dev.otherworld.shoppinglist.domain.scan.PhotoLayout
@@ -71,23 +72,21 @@ class ScanRepository @Inject constructor(
     }
 
     /** The lines read for scans [ids], once they're all done; empty when there's no list in the photo. */
-    suspend fun await(ids: List<Long>): List<ScannedLine> {
-        val lines = ids.flatMap { id -> awaitScan { service.getScan(id).ocs.data } }
-        return suggest(lines)
-    }
+    suspend fun await(ids: List<Long>): List<String> = ids.flatMap { id -> awaitScan { service.getScan(id).ocs.data } }
 
-    /** [lines] with what each might have meant. */
-    suspend fun suggest(lines: List<String>): List<ScannedLine> = withContext(Dispatchers.Default) {
-        val suggester = suggester()
+    /** [lines] with what each might have meant, going by this phone's corrections and the [shared] ones. */
+    suspend fun suggest(lines: List<String>, shared: List<Correction>): List<ScannedLine> = withContext(Dispatchers.Default) {
+        val suggester = suggester(shared)
         lines.map(suggester::suggest)
     }
 
     /** Which of [rows] might be one item written over several lines. */
-    suspend fun joins(rows: List<ScanRow>): List<JoinOffer> = withContext(Dispatchers.Default) { suggester().joins(rows) }
+    suspend fun joins(rows: List<ScanRow>, shared: List<Correction>): List<JoinOffer> =
+        withContext(Dispatchers.Default) { suggester(shared).joins(rows) }
 
-    private suspend fun suggester(): NameSuggester {
+    private suspend fun suggester(shared: List<Correction>): NameSuggester {
         val known = db.itemDao().allNames() + db.areaDao().getAll().flatMap { it.keywords }
-        return NameSuggester(known, corrections.all.value, smartInput)
+        return NameSuggester(known, (corrections.all.value + shared).distinct(), smartInput)
     }
 
     /** Takes scans [ids] off the server. They go by themselves after a day, so a failure is no matter. */

@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -123,6 +124,7 @@ import coil.request.ImageRequest
 import coil.size.Precision
 import dev.otherworld.shoppinglist.R
 import dev.otherworld.shoppinglist.data.photo.ItemPhotoUrls
+import dev.otherworld.shoppinglist.domain.model.ShoppingListModel
 import dev.otherworld.shoppinglist.domain.scan.Cut
 import dev.otherworld.shoppinglist.domain.scan.JoinOffer
 import dev.otherworld.shoppinglist.domain.scan.MAX_COLUMNS
@@ -139,6 +141,7 @@ import dev.otherworld.shoppinglist.ui.common.ConfirmDialog
 import dev.otherworld.shoppinglist.ui.common.asString
 import dev.otherworld.shoppinglist.ui.items.PhotoViewer
 import dev.otherworld.shoppinglist.ui.lists.defaultListName
+import dev.otherworld.shoppinglist.ui.theme.AppSwitch
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.abs
@@ -152,7 +155,14 @@ fun ScanScreen(onClose: () -> Unit, viewModel: ScanViewModel = hiltViewModel()) 
     val state by viewModel.state.collectAsStateWithLifecycle()
     val targets by viewModel.targets.collectAsStateWithLifecycle()
     val hasCorrections by viewModel.hasCorrections.collectAsStateWithLifecycle()
+    val sharedWith by viewModel.sharedWith.collectAsStateWithLifecycle()
+    val shareWithNew by viewModel.shareWithNew.collectAsStateWithLifecycle()
+    val listCorrections by viewModel.listCorrections.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    // From inside a list, that's the one they're for, unless it's gone since.
+    val startList = targets?.lists?.firstOrNull { it.id == viewModel.startListId }
+    LaunchedEffect(startList?.id) { startList?.let { viewModel.useCorrectionsOf(it.id) } }
 
     LaunchedEffect(state.added) {
         state.added?.let {
@@ -253,15 +263,27 @@ fun ScanScreen(onClose: () -> Unit, viewModel: ScanViewModel = hiltViewModel()) 
                             onAdd = viewModel::addRow,
                         )
                         targets?.let {
-                            // From inside a list, that's the one they're for, unless it's gone since.
-                            val startList = it.lists.firstOrNull { list -> list.id == viewModel.startListId }
+                            // For a list, or the new one when it's null.
+                            val sharing: @Composable (ShoppingListModel?) -> Unit = { list ->
+                                if (it.canShareWith(list)) {
+                                    ShareCorrections(
+                                        on = if (list == null) shareWithNew else list.id in sharedWith,
+                                        canForget = list != null && listCorrections.isNotEmpty(),
+                                        onShare = { on -> viewModel.setSharing(list?.id, on) },
+                                        onForget = { list?.let { viewModel.forgetSharedCorrections(it.id) } },
+                                    )
+                                }
+                            }
                             if (startList != null) {
+                                sharing(startList)
                                 AddButton(state.lines.size, enabled = !state.adding, onClick = { viewModel.addTo(startList) })
                             } else {
                                 ChooseTarget(
                                     targets = it,
                                     itemCount = state.lines.size,
                                     busy = state.adding,
+                                    sharing = sharing,
+                                    onChosen = viewModel::useCorrectionsOf,
                                     onAddToNew = viewModel::addToNew,
                                     onAddTo = viewModel::addTo,
                                 )
@@ -307,13 +329,55 @@ private fun ScannedPhoto(photo: Uri) {
 /** Says that corrections are remembered, and lets them go. */
 @Composable
 private fun ForgetCorrections(onForget: () -> Unit) {
-    var asking by rememberSaveable { mutableStateOf(false) }
     Text(stringResource(R.string.scan_corrections), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    TextButton(onClick = { asking = true }) { Text(stringResource(R.string.scan_forget_corrections)) }
+    ForgetButton(
+        label = stringResource(R.string.scan_forget_corrections),
+        title = stringResource(R.string.scan_forget_title),
+        message = stringResource(R.string.scan_forget_message),
+        onForget = onForget,
+    )
+}
+
+/** Turns sharing corrections with a list on and off, and forgets those it has. */
+@Composable
+private fun ShareCorrections(on: Boolean, canForget: Boolean, onShare: (Boolean) -> Unit, onForget: () -> Unit) {
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .toggleable(value = on, onValueChange = onShare, role = Role.Switch)
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.scan_share_corrections), Modifier.weight(1f))
+            AppSwitch(checked = on, onCheckedChange = null)
+        }
+        Text(
+            stringResource(R.string.scan_share_corrections_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (on && canForget) {
+            ForgetButton(
+                label = stringResource(R.string.scan_forget_shared),
+                title = stringResource(R.string.scan_forget_shared_title),
+                message = stringResource(R.string.scan_forget_shared_message),
+                onForget = onForget,
+            )
+        }
+    }
+}
+
+/** Asks before it forgets. */
+@Composable
+private fun ForgetButton(label: String, title: String, message: String, onForget: () -> Unit) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { asking = true }) { Text(label) }
     if (asking) {
         ConfirmDialog(
-            title = stringResource(R.string.scan_forget_title),
-            message = stringResource(R.string.scan_forget_message),
+            title = title,
+            message = message,
             confirmLabel = stringResource(R.string.action_forget),
             onConfirm = {
                 asking = false
@@ -698,8 +762,10 @@ private fun ChooseTarget(
     targets: ScanTargets,
     itemCount: Int,
     busy: Boolean,
+    sharing: @Composable (ShoppingListModel?) -> Unit,
+    onChosen: (Long?) -> Unit,
     onAddToNew: (String) -> Unit,
-    onAddTo: (dev.otherworld.shoppinglist.domain.model.ShoppingListModel) -> Unit,
+    onAddTo: (ShoppingListModel) -> Unit,
 ) {
     var chosenId by rememberSaveable { mutableLongStateOf(0L) }
     var useNew by rememberSaveable { mutableStateOf(true) }
@@ -707,6 +773,8 @@ private fun ChooseTarget(
     val chosen = targets.lists.firstOrNull { it.id == chosenId }
     val toNew = targets.canCreate && (useNew || targets.lists.isEmpty())
     val blankName = remember { defaultListName(LocalDate.now(), Locale.getDefault()) }
+    val target = if (toNew) null else chosen
+    LaunchedEffect(target?.id) { onChosen(target?.id) }
 
     Column(Modifier.selectableGroup()) {
         if (targets.canCreate) {
@@ -750,6 +818,7 @@ private fun ChooseTarget(
             }
         }
     }
+    if (toNew || target != null) sharing(target)
     AddButton(
         itemCount = itemCount,
         enabled = !busy && (toNew || chosen != null),

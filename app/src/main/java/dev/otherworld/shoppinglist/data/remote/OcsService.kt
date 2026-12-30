@@ -16,6 +16,7 @@ import dev.otherworld.shoppinglist.data.remote.dto.ListPreferencesRequest
 import dev.otherworld.shoppinglist.data.remote.dto.MoveItemRequest
 import dev.otherworld.shoppinglist.data.remote.dto.ReorderListsRequest
 import dev.otherworld.shoppinglist.data.remote.dto.ReorderRequest
+import dev.otherworld.shoppinglist.data.remote.dto.SaveCorrectionsRequest
 import dev.otherworld.shoppinglist.data.remote.dto.SettingsDto
 import dev.otherworld.shoppinglist.data.remote.dto.ShareDto
 import dev.otherworld.shoppinglist.data.remote.dto.ShareesResponse
@@ -28,6 +29,7 @@ import dev.otherworld.shoppinglist.data.remote.dto.UpdateSettingsRequest
 import dev.otherworld.shoppinglist.data.remote.dto.ScanDto
 import dev.otherworld.shoppinglist.data.remote.dto.UpdateShareRequest
 import dev.otherworld.shoppinglist.data.remote.dto.defaultAreaBody
+import dev.otherworld.shoppinglist.domain.scan.Correction
 import kotlinx.serialization.json.JsonObject
 import okhttp3.MultipartBody
 import retrofit2.http.Body
@@ -227,6 +229,16 @@ interface OcsService {
 
     @DELETE("ocs/v2.php/apps/shopping_list/api/v1/scans/{id}")
     suspend fun deleteScan(@Path("id") id: Long)
+
+    /** What people have put right in scans of a list. Servers with the "scan-corrections" feature only. */
+    @GET("ocs/v2.php/apps/shopping_list/api/v1/lists/{listId}/scan-corrections")
+    suspend fun getScanCorrections(@Path("listId") listId: Long): OcsResponse<List<Correction>>
+
+    @POST("ocs/v2.php/apps/shopping_list/api/v1/lists/{listId}/scan-corrections")
+    suspend fun saveScanCorrections(@Path("listId") listId: Long, @Body body: SaveCorrectionsRequest)
+
+    @DELETE("ocs/v2.php/apps/shopping_list/api/v1/lists/{listId}/scan-corrections")
+    suspend fun clearScanCorrections(@Path("listId") listId: Long)
 
     // ---- Tags (global per-user; backend has no item-tag assignment endpoint) ----
 

@@ -13,12 +13,16 @@ import dev.otherworld.shoppinglist.data.local.GuestShareState
 import dev.otherworld.shoppinglist.data.photo.PhotoDecodeException
 import dev.otherworld.shoppinglist.data.photo.PhotoProcessor
 import dev.otherworld.shoppinglist.data.photo.PhotoTooLargeException
+import dev.otherworld.shoppinglist.data.prefs.CorrectionSharing
 import dev.otherworld.shoppinglist.data.repo.ItemAdder
 import dev.otherworld.shoppinglist.data.repo.ListRepository
+import dev.otherworld.shoppinglist.data.repo.ListSettingsRepository
 import dev.otherworld.shoppinglist.data.repo.ScanCorrections
 import dev.otherworld.shoppinglist.data.repo.ScanFailedException
 import dev.otherworld.shoppinglist.data.repo.ScanRepository
+import dev.otherworld.shoppinglist.data.repo.SharedCorrections
 import dev.otherworld.shoppinglist.domain.model.ShoppingListModel
+import dev.otherworld.shoppinglist.domain.scan.Correction
 import dev.otherworld.shoppinglist.domain.scan.Cut
 import dev.otherworld.shoppinglist.domain.scan.CutPoint
 import dev.otherworld.shoppinglist.domain.scan.JoinOffer
@@ -53,7 +57,12 @@ data class ScanTargets(
     val lists: List<ShoppingListModel> = emptyList(),
     /** Logged in, or using the app without an account. */
     val canCreate: Boolean = false,
-)
+    /** Whether this user's server can keep corrections with a list. */
+    val canShareCorrections: Boolean = false,
+) {
+    /** Whether corrections can be shared with [list], or with a new one when that's null. */
+    fun canShareWith(list: ShoppingListModel?): Boolean = canShareCorrections && list?.isGuest != true && list?.isLocal != true
+}
 
 data class ScanUiState(
     /** The photo being read or checked; null until there is one. */
@@ -96,6 +105,9 @@ class ScanViewModel @Inject constructor(
     private val photos: PhotoProcessor,
     private val adder: ItemAdder,
     private val corrections: ScanCorrections,
+    private val sharing: CorrectionSharing,
+    private val shared: SharedCorrections,
+    listSettings: ListSettingsRepository,
     lists: ListRepository,
     guests: GuestRepository,
     credentialStore: CredentialStore,
@@ -108,13 +120,15 @@ class ScanViewModel @Inject constructor(
 
     val targets: StateFlow<ScanTargets?> = combine(
         lists.observeLists(), guests.observeShares(), credentialStore.accountFlow, localMode.enabled,
-    ) { all, shares, account, local ->
+        listSettings.correctionSharingSupported,
+    ) { all, shares, account, local, canShare ->
         val dead = shares.filter { it.state == GuestShareState.DEAD }.map { it.id }.toSet()
         val collator = java.text.Collator.getInstance(Locale.getDefault())
         ScanTargets(
             lists = scanTargetLists(all, loggedIn = account != null, deadShares = dead)
                 .sortedWith { a, b -> collator.compare(a.title, b.title) },
             canCreate = account != null || local,
+            canShareCorrections = account != null && canShare,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -137,6 +151,73 @@ class ScanViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), corrections.all.value.isNotEmpty())
 
     fun forgetCorrections() = corrections.clear()
+
+    /** The lists the user shares corrections with. */
+    val sharedWith: StateFlow<Set<Long>> = sharing.lists
+
+    /** Whether to share with the new list, if the items go on one. */
+    val shareWithNew: StateFlow<Boolean> = saved.getStateFlow(KEY_SHARE_NEW, false)
+
+    private val _listCorrections = MutableStateFlow<List<Correction>>(emptyList())
+
+    /** What's been shared with the list the items are going to. */
+    val listCorrections: StateFlow<List<Correction>> = _listCorrections.asStateFlow()
+
+    private var fetchingCorrections: Job? = null
+
+    /** Offers what's been shared with the list the items are going to, or nothing for a new one. */
+    fun useCorrectionsOf(listId: Long?) {
+        fetchingCorrections?.cancel()
+        fetchingCorrections = viewModelScope.launch {
+            val found = try {
+                if (listId == null) emptyList() else shared.of(listId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // They only add to what's offered, so it isn't worth stopping for.
+                emptyList()
+            }
+            useCorrections(found)
+        }
+    }
+
+    private suspend fun useCorrections(found: List<Correction>) {
+        if (found == _listCorrections.value) return
+        _listCorrections.value = found
+        suggestAgain()
+    }
+
+    /** Shares what's fixed from now on with a list, or with the new one when [listId] is null. */
+    fun setSharing(listId: Long?, on: Boolean) {
+        if (listId == null) {
+            saved[KEY_SHARE_NEW] = on
+        } else {
+            sharing.set(listId, on)
+            useCorrectionsOf(listId)
+        }
+    }
+
+    /** Forgets what's been shared with a list, for everyone on it. */
+    fun forgetSharedCorrections(listId: Long) {
+        viewModelScope.launch {
+            try {
+                shared.clear(listId)
+                useCorrections(emptyList())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = errorText(e)) }
+            }
+        }
+    }
+
+    /** Looks again at what each row might be, after the list's corrections have changed. */
+    private suspend fun suggestAgain() {
+        val read = _state.value.rows?.mapNotNull { it.read?.text }?.distinct() ?: return
+        val lines = scans.suggest(read, _listCorrections.value).associateBy { it.text }
+        setRows(_state.value.rows?.map { row -> lines[row.read?.text]?.let(row::offering) ?: row } ?: return)
+        findJoins()
+    }
 
     private var reading: Job? = null
 
@@ -215,7 +296,9 @@ class ScanViewModel @Inject constructor(
         _state.update { it.copy(reading = true, error = null) }
         reading = viewModelScope.launch {
             try {
-                val lines = scans.await(start())
+                val read = scans.await(start())
+                val from = _listCorrections.value
+                val lines = scans.suggest(read, from)
                 forgetScans()
                 if (lines.isEmpty()) {
                     setPagePhoto(null)
@@ -225,7 +308,8 @@ class ScanViewModel @Inject constructor(
                 } else {
                     setRows(lines.mapIndexed { i, line -> ScanRow(i, line.text, line) })
                     _state.update { it.copy(reading = false) }
-                    findJoins()
+                    // The list's may have come in the meantime.
+                    if (_listCorrections.value == from) findJoins() else suggestAgain()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -259,7 +343,7 @@ class ScanViewModel @Inject constructor(
         val joined = before[index - 1].id
         val read = _state.value.rows.orEmpty().firstOrNull { it.id == joined }?.read ?: return
         viewModelScope.launch {
-            val line = scans.suggest(listOf(read.text)).single()
+            val line = scans.suggest(listOf(read.text), _listCorrections.value).single()
             // Unless it's been joined again, or is gone.
             setRows(_state.value.rows?.map { if (it.id == joined && it.read == read) it.copy(read = line) else it } ?: return@launch)
         }
@@ -272,7 +356,7 @@ class ScanViewModel @Inject constructor(
     private fun findJoins() {
         val rows = _state.value.rows ?: return
         viewModelScope.launch {
-            val joins = scans.joins(rows)
+            val joins = scans.joins(rows, _listCorrections.value)
             _state.update { it.copy(joins = joins) }
         }
     }
@@ -300,14 +384,21 @@ class ScanViewModel @Inject constructor(
         _state.value = ScanUiState()
     }
 
-    fun addTo(list: ShoppingListModel) = add(list.title) { adder.addToList(list.id, it) }
+    fun addTo(list: ShoppingListModel) = add(list.title) { lines, rows ->
+        adder.addToList(list.id, lines) { shared.share(it, _listCorrections.value, rows) }
+    }
 
-    fun addToNew(title: String) = add(title) {
-        adder.addToNewList(title, it)
+    fun addToNew(title: String) = add(title) { lines, rows ->
+        adder.addToNewList(title, lines) {
+            if (shareWithNew.value) {
+                sharing.set(it, true)
+                shared.share(it, emptyList(), rows)
+            }
+        }
         true
     }
 
-    private fun add(title: String, action: suspend (List<String>) -> Boolean) {
+    private fun add(title: String, action: suspend (List<String>, List<ScanRow>) -> Boolean) {
         val lines = _state.value.lines
         val rows = _state.value.rows.orEmpty()
         if (lines.isEmpty() || _state.value.adding) return
@@ -315,7 +406,7 @@ class ScanViewModel @Inject constructor(
         viewModelScope.launch {
             // Leaving the screen half way mustn't lose it.
             val done = withContext(NonCancellable) {
-                action(lines).also { if (it) corrections.learn(rows) }
+                action(lines, rows).also { if (it) corrections.learn(rows) }
             }
             _state.update {
                 if (done) it.copy(added = ScanAdded(lines.size, title)) else it.copy(adding = false, error = UiText(R.string.scan_list_gone))
@@ -336,6 +427,7 @@ class ScanViewModel @Inject constructor(
         const val KEY_PAGE = "page"
         const val KEY_SCANS = "scans"
         const val KEY_ROWS = "rows"
+        const val KEY_SHARE_NEW = "shareNew"
         val LINE_BREAKS = Regex("[\\r\\n]+")
     }
 }

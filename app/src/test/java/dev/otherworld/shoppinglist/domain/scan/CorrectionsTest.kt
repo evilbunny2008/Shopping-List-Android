@@ -69,4 +69,37 @@ class CorrectionsTest {
             learnCorrections(emptyList(), fixed, smartInput),
         )
     }
+
+    @Test
+    fun `a list's corrections are only told what has changed`() {
+        val known = listOf(
+            Correction("Bego Cheese", "Bega Cheese"), Correction("Lasagno", "Lasagna"), Correction("Mikl", "Milk"), Correction("Egs", "Eggs"),
+        )
+        val rows = listOf("Bego Cheese" to "Begum Cheese", "Lasagno" to "Lasagno", "Mikl" to "Milk", "Tomatos Red" to "Red Tomatoes")
+            .mapIndexed { i, (read, text) -> ScanRow(i, text, ScannedLine(read)) }
+        val changes = correctionChanges(known, rows, smartInput)
+        assertEquals(listOf(Correction("Bego Cheese", "Begum Cheese"), Correction("Tomatos Red", "Red Tomatoes")), changes.learnt)
+        // The one read right goes. The one with a new correction does too, to make way for it.
+        assertEquals(listOf("Bego Cheese", "Lasagno"), changes.forgotten)
+    }
+
+    @Test
+    fun `nothing is shared when nothing was fixed`() {
+        val rows = listOf(ScanRow(0, "Milk", ScannedLine("Milk")), ScanRow(1, "Eggs"))
+        assertEquals(CorrectionChanges(emptyList(), emptyList()), correctionChanges(emptyList(), rows, smartInput))
+    }
+
+    @Test
+    fun `new offers for a row leave what the user has picked or typed`() {
+        val row = ScanRow(0, "Lasagno", ScannedLine("Lasagno", listOf("Lasagna")))
+        val now = ScannedLine("Lasagno", listOf("Lasagne sheets"))
+        assertEquals(listOf("Lasagno", "Lasagne sheets"), row.offering(now).choices)
+        val picked = row.copy(text = "Lasagna").offering(now)
+        assertEquals("Lasagna", picked.text)
+        assertEquals(listOf("Lasagno", "Lasagne sheets", "Lasagna"), picked.choices)
+        val typed = row.copy(text = "Large tray").offering(now)
+        assertEquals("Large tray", typed.text)
+        assertEquals(emptyList<String>(), typed.choices)
+        assertEquals(row, row.offering(ScannedLine("Milk")))
+    }
 }

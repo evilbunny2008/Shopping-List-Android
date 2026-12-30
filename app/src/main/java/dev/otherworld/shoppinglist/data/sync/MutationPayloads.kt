@@ -69,4 +69,5 @@ object MutationTypes {
     // Not "reorder": MutationDao.reorderMutations() treats every 'reorder' row as an item reorder.
     const val REORDER_LISTS = "reorderLists"
     const val UPDATE_SETTINGS = "updateSettings"
+    const val SHARE_CORRECTIONS = "shareCorrections"
 }

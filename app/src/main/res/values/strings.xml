@@ -324,7 +324,12 @@
     <string name="scan_corrections">What you fix in a scanned list is remembered on this phone, and offered when your writing is misread that way again.</string>
     <string name="scan_forget_corrections">Forget corrections</string>
     <string name="scan_forget_title">Forget corrections?</string>
-    <string name="scan_forget_message">What you\'ve fixed in earlier scans won\'t be offered any more. Your lists stay as they are.</string>
+    <string name="scan_forget_message">What you\'ve fixed in earlier scans won\'t be offered any more. Your lists stay as they are, and so do any corrections you\'ve shared with a list.</string>
+    <string name="scan_share_corrections">Share corrections with this list</string>
+    <string name="scan_share_corrections_hint">What you fix in this scan and later ones is kept with the list, for everyone who can edit it, and you\'re offered what they\'ve shared. What you\'ve fixed before stays on this phone.</string>
+    <string name="scan_forget_shared">Forget this list\'s corrections</string>
+    <string name="scan_forget_shared_title">Forget this list\'s corrections?</string>
+    <string name="scan_forget_shared_message">The corrections shared with this list go, for everyone who uses it. The items on it stay as they are.</string>
     <string name="action_forget">Forget</string>
     <string name="scan_new_list">New list</string>
     <string name="scan_existing_list">Existing list</string>

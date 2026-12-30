@@ -14,6 +14,7 @@ import dev.otherworld.shoppinglist.data.remote.dto.supportsDefaultArea
 import dev.otherworld.shoppinglist.data.remote.dto.supportsGuestNames
 import dev.otherworld.shoppinglist.data.remote.dto.supportsItemImages
 import dev.otherworld.shoppinglist.data.remote.dto.supportsListOrder
+import dev.otherworld.shoppinglist.data.remote.dto.supportsScanCorrections
 import dev.otherworld.shoppinglist.data.sync.MutationEntities
 import dev.otherworld.shoppinglist.data.sync.MutationTypes
 import dev.otherworld.shoppinglist.data.sync.SettingsPayload
@@ -81,7 +82,12 @@ class ListSettingsRepository @Inject constructor(
     /** Whether the server has an AI that can read a list from a photo. It can come and go. */
     val scanSupported: StateFlow<Boolean> = _scanSupported.asStateFlow()
 
-    /** What the server takes for that. */
+    private val _correctionSharingSupported = MutableStateFlow(prefs.getBoolean(KEY_SCAN_CORRECTIONS, false))
+
+    /** Whether the server can keep scan corrections with a list. */
+    val correctionSharingSupported: StateFlow<Boolean> = _correctionSharingSupported.asStateFlow()
+
+    /** What the server takes for a photo of a list. */
     val scanLimits: ListScanCaps
         get() = ListScanCaps().let {
             ListScanCaps(prefs.getLong(KEY_SCAN_MAX_UPLOAD, it.maxUploadBytes), prefs.getInt(KEY_SCAN_MAX_SIDE, it.maxSide))
@@ -124,6 +130,8 @@ class ListSettingsRepository @Inject constructor(
         _copyItemSupported.value = copyItem
         val scan = caps.shoppingList?.listScan
         _scanSupported.value = scan != null
+        val scanCorrections = caps.supportsScanCorrections()
+        _correctionSharingSupported.value = scanCorrections
         prefs.edit()
             .putBoolean(KEY_SUPPORTED, supported)
             .putBoolean(KEY_IMAGES, images)
@@ -131,6 +139,7 @@ class ListSettingsRepository @Inject constructor(
             .putBoolean(KEY_DEFAULT_AREA, defaultArea)
             .putBoolean(KEY_COPY_ITEM, copyItem)
             .putBoolean(KEY_SCAN, scan != null)
+            .putBoolean(KEY_SCAN_CORRECTIONS, scanCorrections)
             .putLong(KEY_SCAN_MAX_UPLOAD, (scan ?: ListScanCaps()).maxUploadBytes)
             .putInt(KEY_SCAN_MAX_SIDE, (scan ?: ListScanCaps()).maxSide)
             .putLong(
@@ -209,6 +218,7 @@ class ListSettingsRepository @Inject constructor(
         _defaultAreaSupported.value = false
         _copyItemSupported.value = false
         _scanSupported.value = false
+        _correctionSharingSupported.value = false
         ownName.reset()
         _ownUserId.value = null
     }
@@ -229,6 +239,7 @@ class ListSettingsRepository @Inject constructor(
         const val KEY_DEFAULT_AREA = "default_area_supported"
         const val KEY_COPY_ITEM = "copy_item_supported"
         const val KEY_SCAN = "list_scan_supported"
+        const val KEY_SCAN_CORRECTIONS = "scan_corrections_supported"
         const val KEY_SCAN_MAX_UPLOAD = "list_scan_max_upload"
         const val KEY_SCAN_MAX_SIDE = "list_scan_max_side"
         const val KEY_SHOW_OWN_NAME = "show_own_name"

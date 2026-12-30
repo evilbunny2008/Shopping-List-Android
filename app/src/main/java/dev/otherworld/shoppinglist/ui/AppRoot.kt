@@ -46,6 +46,7 @@ import dev.otherworld.shoppinglist.data.auth.CredentialStore
 import dev.otherworld.shoppinglist.data.auth.LocalMode
 import dev.otherworld.shoppinglist.data.guest.GuestRepository
 import dev.otherworld.shoppinglist.data.guest.PendingLinks
+import dev.otherworld.shoppinglist.data.prefs.CorrectionSharing
 import dev.otherworld.shoppinglist.data.prefs.DisplayPrefs
 import dev.otherworld.shoppinglist.data.prefs.StartList
 import dev.otherworld.shoppinglist.domain.model.ShoppingListModel
@@ -107,6 +108,7 @@ class AppViewModel @Inject constructor(
     private val certAlerts: CertAlertController,
     private val listSettings: ListSettingsRepository,
     private val scanCorrections: ScanCorrections,
+    private val correctionSharing: CorrectionSharing,
     guests: GuestRepository,
     private val pendingLinks: PendingLinks,
     private val lists: ListRepository,
@@ -207,6 +209,7 @@ class AppViewModel @Inject constructor(
                     if (previous == true) {
                         listSettings.clear()
                         scanCorrections.clear()
+                        correctionSharing.clear()
                         displayPrefs.forgetAccountLists()
                         forgetPhotos()
                     }

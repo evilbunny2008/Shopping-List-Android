@@ -12,6 +12,13 @@ data class ScanRow(val id: Int, val text: String, val read: ScannedLine? = null)
     val choices: List<String>
         get() = read?.takeIf { it.suggestions.isNotEmpty() && text in it.choices }?.choices.orEmpty()
 
+    /** With what there is to offer for it now. What the user has picked stays, if it was offered before. */
+    fun offering(line: ScannedLine): ScanRow = when {
+        read?.text != line.text -> this
+        text in choices && text !in line.choices -> copy(read = line.copy(suggestions = line.suggestions + text))
+        else -> copy(read = line)
+    }
+
     /** For a saved state; a line has no line breaks of its own. */
     fun save(): String = (listOf(text) + read?.choices.orEmpty()).joinToString("\n")
 

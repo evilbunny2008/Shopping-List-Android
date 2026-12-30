@@ -11,6 +11,7 @@ import dev.otherworld.shoppinglist.data.local.GuestShareState
 import dev.otherworld.shoppinglist.data.local.MutationEntity
 import dev.otherworld.shoppinglist.data.local.toEntity
 import dev.otherworld.shoppinglist.data.local.toModel
+import dev.otherworld.shoppinglist.data.prefs.CorrectionSharing
 import dev.otherworld.shoppinglist.data.prefs.DisplayPrefs
 import dev.otherworld.shoppinglist.data.remote.OcsService
 import dev.otherworld.shoppinglist.data.remote.dto.CheckRequest
@@ -19,6 +20,7 @@ import dev.otherworld.shoppinglist.data.remote.dto.CreateListRequest
 import dev.otherworld.shoppinglist.data.remote.dto.ListPreferencesRequest
 import dev.otherworld.shoppinglist.data.remote.dto.ReorderListsRequest
 import dev.otherworld.shoppinglist.data.remote.dto.ReorderRequest
+import dev.otherworld.shoppinglist.data.remote.dto.SaveCorrectionsRequest
 import dev.otherworld.shoppinglist.data.remote.dto.UpdateAreaRequest
 import dev.otherworld.shoppinglist.data.remote.dto.UpdateItemRequest
 import dev.otherworld.shoppinglist.data.remote.dto.updateItemBody
@@ -68,6 +70,7 @@ class SyncEngine @Inject constructor(
     private val shareMarks: GuestShareMarks,
     private val credentialStore: CredentialStore,
     private val displayPrefs: DisplayPrefs,
+    private val correctionSharing: CorrectionSharing,
     private val appStatus: ServerAppStatus,
     private val pending: PendingChanges,
 ) {
@@ -423,6 +426,8 @@ class SyncEngine @Inject constructor(
                 val p = json.decodeFromString<SettingsPayload>(m.payload)
                 service.updateSettings(UpdateSettingsRequest(listSort = p.listSort))
             }
+            MutationTypes.SHARE_CORRECTIONS ->
+                service.saveScanCorrections(m.targetId, json.decodeFromString<SaveCorrectionsRequest>(m.payload))
             MutationTypes.DELETE -> service.deleteList(m.targetId)
         }
     }
@@ -496,6 +501,7 @@ class SyncEngine @Inject constructor(
             remapListOrderIds(tempId, realId)
         }
         displayPrefs.remapList(tempId, realId)
+        correctionSharing.remapList(tempId, realId)
     }
 
     /** Rewrite any queued reorder payloads that reference the old (temp) item id. */

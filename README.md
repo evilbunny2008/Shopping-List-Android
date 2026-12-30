@@ -18,6 +18,7 @@ syncs through your own Nextcloud server: no third-party cloud, no accounts, no t
 - Smart input — parses quantities, picks the area, merges duplicates
 - Paste a whole list (bullets, checkboxes, `2x`, `[ 10 ]`, ticked `[x]` lines all understood); copy it back out as text
 - Scan a written or printed list with the camera, check it, and add it to a new or existing list (read by your own Nextcloud, when it has an AI set up that can). Items that are crossed out may still be imported, so remove any you don't want before adding
+- What you fix in a scanned list is remembered on your phone and offered next time. If you like, share it with everyone who can edit the list
 - Move items between lists; load your language's keyword pack for auto-sorting
 - Works offline; syncs when you're back online
 - Drag to reorder; share with Nextcloud users, groups, or a public link

@@ -26,4 +26,12 @@ class ScanTargetsTest {
     fun `logged out, an old account's lists aren't offered`() {
         assertEquals(listOf(3L, 5L), scanTargetLists(all, loggedIn = false, deadShares = setOf(40)).map { it.id })
     }
+
+    @Test
+    fun `corrections are only shared with lists on the user's own server`() {
+        val targets = ScanTargets(canShareCorrections = true)
+        assertEquals(listOf(1L, 2L), all.filter(targets::canShareWith).map { it.id })
+        assertEquals(true, targets.canShareWith(null))
+        assertEquals(false, ScanTargets().canShareWith(null))
+    }
 }

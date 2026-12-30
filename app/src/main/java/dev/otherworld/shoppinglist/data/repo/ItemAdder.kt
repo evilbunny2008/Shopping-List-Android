@@ -97,11 +97,12 @@ class ItemAdder @Inject constructor(
     /**
      * Adds the [lines] of a scanned list to the list [listId], whether or not it's on screen.
      * Its amounts are totals, so scanning it twice doesn't double them. False when the list is gone.
+     * [alongside] is given the list's id, in the same transaction.
      */
-    suspend fun addToList(listId: Long, lines: List<String>): Boolean {
+    suspend fun addToList(listId: Long, lines: List<String>, alongside: suspend (Long) -> Unit = {}): Boolean {
         // What's waiting on Undo there goes first, so nothing merges into an item about to be deleted.
         pending.flush(listId)
-        val added = db.withTransaction { addToStored(listId, lines) }
+        val added = db.withTransaction { addToStored(listId, lines).also { if (it) alongside(listId) } }
         // Those asked for on the way couldn't see changes that weren't committed yet.
         sync.requestSync()
         return added
@@ -110,10 +111,14 @@ class ItemAdder @Inject constructor(
     /**
      * Makes a list called [title] with [lines] on it. All in one transaction: the list's
      * temporary id is swapped for the server's once it syncs, and an item added after that
-     * under the old one would be on no list at all.
+     * under the old one would be on no list at all. [alongside] is given that id in it too.
      */
-    suspend fun addToNewList(title: String, lines: List<String>) {
-        db.withTransaction { addToStored(lists.createList(title), lines) }
+    suspend fun addToNewList(title: String, lines: List<String>, alongside: suspend (Long) -> Unit = {}) {
+        db.withTransaction {
+            val listId = lists.createList(title)
+            addToStored(listId, lines)
+            alongside(listId)
+        }
         sync.requestSync()
     }
 

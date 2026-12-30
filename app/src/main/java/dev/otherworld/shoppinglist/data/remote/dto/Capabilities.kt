@@ -94,3 +94,6 @@ fun CapabilitiesBlock.supportsDefaultArea(): Boolean = shoppingList?.features?.c
 
 /** Whether the server can copy an item to another list (#29). */
 fun CapabilitiesBlock.supportsCopyItem(): Boolean = shoppingList?.features?.contains("copy-item") == true
+
+/** Whether a list can keep the scan corrections people share with it. */
+fun CapabilitiesBlock.supportsScanCorrections(): Boolean = shoppingList?.features?.contains("scan-corrections") == true

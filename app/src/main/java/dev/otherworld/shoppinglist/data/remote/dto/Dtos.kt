@@ -1,5 +1,6 @@
 package dev.otherworld.shoppinglist.data.remote.dto
 
+import dev.otherworld.shoppinglist.domain.scan.Correction
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -134,6 +135,15 @@ data class CheckRequest(
     val checked: Boolean,
     // Public link API only, since server app 1.10.0: the guest's name, left out when null.
     val guestName: String? = null,
+)
+
+/** What to change in the scan corrections kept with a list; also how that waits in the queue. */
+@Serializable
+data class SaveCorrectionsRequest(
+    /** Newest first. */
+    val corrections: List<Correction>,
+    /** Names as they were misread, whose corrections go. */
+    val forgotten: List<String>,
 )
 
 @Serializable
